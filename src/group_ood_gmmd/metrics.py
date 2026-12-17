@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from scipy.stats import norm
 from sklearn.metrics import roc_auc_score, roc_curve
 
 
@@ -52,3 +53,8 @@ def threshold_metrics(
         "specificity": specificity * 100.0,
         "balanced_accuracy": (sensitivity + specificity) * 50.0,
     }
+
+
+def sqrt_prediction(single_image_auroc: float, size: int) -> float:
+    """Predict the AUROC (%) of the mean score of ``size`` images, Equation (7)."""
+    return float(norm.cdf(np.sqrt(size) * norm.ppf(single_image_auroc / 100.0)) * 100.0)

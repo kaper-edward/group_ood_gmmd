@@ -50,6 +50,11 @@ def main() -> int:
     parser.add_argument("--nu", type=float, default=5.0)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--chunk-size", type=int, default=4096)
+    parser.add_argument(
+        "--separate-directions",
+        action="store_true",
+        help="variant of the supplementary material: evaluate the discriminative directions beyond --rank separately",
+    )
     args = parser.parse_args()
 
     train_features, train_logits = load_features(
@@ -66,6 +71,7 @@ def main() -> int:
         classifier_weight,
         rank=args.rank,
         device=args.device,
+        separate_directions=args.separate_directions,
     )
 
     test_features, _ = load_features(args.test_id)

@@ -20,8 +20,3 @@ dependencies = [
   "torch>=2.3,<3",
   "torchvision>=0.18,<1",
 ]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src"]
-addopts = "-q"

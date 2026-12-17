@@ -39,6 +39,8 @@ CLASSES = (
 GROUP_SIZES = (2, 4, 8, 10)
 METHODS = ("CNC-Local", "GEM", "DN2", "GMMD-Central")
 MEAN = (0.4914, 0.4822, 0.4465)
+# The same normalization as in training (experiments/train_resnet20.py), applied to all four
+# methods.
 STD = (0.2023, 0.1994, 0.2010)
 
 
@@ -137,6 +139,15 @@ def main() -> int:
     parser.add_argument("--training-seed", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cuda")
+    # The GMMD-Central values of the paper were computed with the reference model fitted and scored
+    # on the CPU. With the 64-dimensional ResNet-20 feature the residual variance is the smallest
+    # eigenvalue of a class covariance (about 1e-5), and its float32 value differs between CPU and
+    # GPU enough to move the mean AUROC of a run by up to about 0.2 points.
+    parser.add_argument(
+        "--gmmd-device",
+        default="cpu",
+        help="device of the GMMD-Central reference model; the paper values use cpu",
+    )
     args = parser.parse_args()
 
     transform = transforms.Compose(
@@ -172,7 +183,13 @@ def main() -> int:
             for class_index, images in reference_images.items()
         }
 
-        cnc = CNCLocal(model, device=args.device, activation_ratio=0.5)
+        cnc = CNCLocal(
+            model,
+            device=args.device,
+            activation_ratio=0.5,
+            normalization_mean=MEAN,
+            normalization_std=STD,
+        )
         cnc.fit(reference_images)
 
         retained_classes = sorted(reference_features)
@@ -189,7 +206,7 @@ def main() -> int:
         gem.fit(all_reference, reference_labels)
         gmmd_features, gmmd_logits = pseudo_logits(reference_features)
         gmmd = fit_gmmd_reference(
-            gmmd_features, gmmd_logits, rank=128, device=args.device
+            gmmd_features, gmmd_logits, rank=128, device=args.gmmd_device
         )
 
         test_features = {
@@ -243,7 +260,7 @@ def main() -> int:
                     centroids,
                     gmmd,
                     group_size,
-                    device=args.device,
+                    device=args.gmmd_device,
                 )
 
                 if class_index == excluded:
@@ -267,7 +284,7 @@ def main() -> int:
                     centroids,
                     gmmd,
                     group_size,
-                    device=args.device,
+                    device=args.gmmd_device,
                 )
 
             size_result: dict[str, dict] = {}

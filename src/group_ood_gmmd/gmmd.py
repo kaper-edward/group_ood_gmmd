@@ -163,7 +163,8 @@ def _build_state(
             )
         else:
             actual_rank = 1
-            values = np.asarray([1.0], dtype=np.float32)
+            # Isotropic fallback: zero padding keeps log det(sigma^2 I) = d log(sigma^2).
+            values = np.zeros(1, dtype=np.float32)
             basis = np.zeros((dimension, 1), dtype=np.float32)
             sigma = max(float(component.feature_variance), float(min_sigma_sq))
             fallback_components += 1
@@ -435,8 +436,16 @@ def fit_gmmd_mean(
     *,
     rank: int = DEFAULT_RANK,
     device: str = "cuda",
+    separate_directions: bool = False,
 ) -> GMMDMeanState:
-    """Fit the GMMD-Mean state, including Equation (6) when required."""
+    """Fit the GMMD-Mean state.
+
+    By default GMMD-Mean scores every image with Equation (5) on the shared
+    reference model, on every benchmark. ``separate_directions=True`` fits the
+    variant of Equation (S1) in the supplementary material, which evaluates the
+    discriminative directions in excess of ``rank`` separately; it applies only
+    when the centered classifier row rank exceeds ``rank``.
+    """
     normalized = l2_rows(features)
     logits = np.asarray(logits)
     predicted = np.argmax(logits, axis=1).astype(np.int64, copy=False)
@@ -452,7 +461,7 @@ def fit_gmmd_mean(
     _, singular, right = np.linalg.svd(centered, full_matrices=True)
     threshold = float(singular[0]) * 1e-6
     row_rank = int((singular > threshold).sum())
-    separated = max(0, row_rank - int(rank))
+    separated = max(0, row_rank - int(rank)) if separate_directions else 0
     if separated == 0:
         return GMMDMeanState(
             reference=reference,
@@ -505,7 +514,12 @@ def score_gmmd_mean(
     device: str = "cuda",
     chunk_size: int = 4096,
 ) -> np.ndarray:
-    """Return the current per-image GMMD-Mean score from Equations (5)--(6)."""
+    """Return the per-image GMMD-Mean score.
+
+    This is Equation (5) unless the state was fitted with
+    ``separate_directions=True`` (the variant of Equation (S1) in the
+    supplementary material).
+    """
     if float(nu) <= 0.0:
         raise ValueError("nu must be positive")
     normalized = l2_rows(features)
@@ -563,7 +577,7 @@ def arithmetic_group_means(
     image_scores: np.ndarray,
     groups: Sequence[np.ndarray] | np.ndarray,
 ) -> np.ndarray:
-    """Apply Equation (7) to fixed groups of image-score row indices."""
+    """Apply Equation (6) to fixed groups of image-score row indices."""
     scores = np.asarray(image_scores, dtype=np.float64)
     groups = np.asarray(groups, dtype=np.int64)
     if groups.ndim != 2:
